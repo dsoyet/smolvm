@@ -20,6 +20,12 @@ guest memory on entry, 8 GiB free during the run, and 16 GiB free disk.
 Check aggregate headroom before starting multiple guests. The suite runs for
 over nine hours and can write terabytes. Plan storage endurance accordingly.
 Use -WhpStats only in a separate diagnostic run.
+For nonsensitive lab machines only, -DumpOnFailure saves guest symbols and
+timer details, captures a local Windows minidump with thread stacks on a live
+failure and keeps sampling for 30 seconds after a stall has failed the run.
+It then checks the VMM control port and requests SAVE to inspect vCPU registers
+before stopping. SAVE captures guest RAM and leaves the VM paused on success.
+Treat the entire output as sensitive. Never upload it.
 
 Each case creates a unique bare machine with no outbound network. Only network
 and mixed publish a local TCP port. A private writable VirtIO-FS mount carries

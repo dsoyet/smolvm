@@ -8,7 +8,8 @@ param(
     [ValidateRange(512,8192)][int]$Memory = 2048,
     [ValidateRange(1,86400)][int]$Seconds = 600,
     [ValidateRange(1,1000)][int]$Cycles = 100,
-    [switch]$WhpStats
+    [switch]$WhpStats,
+    [switch]$DumpOnFailure
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/observe.ps1"
@@ -209,6 +210,9 @@ try {
     if ($agent.Count -ne 1) { throw 'Expected one agent' }
     $hashes.agent = (Get-FileHash $agent[0].FullName).Hash
     $summary.kernel = Invoke-Machine exec @('--','uname','-a')
+    if ($DumpOnFailure) {
+        Invoke-Machine exec @('--','sh','/probe/load.sh','symbols') | Out-Null
+    }
     Invoke-Machine exec @('--','dd','if=/dev/urandom','of=/workspace/check','bs=1M','count=4','conv=fsync') | Out-Null
     $expected = Invoke-Machine exec @('--','sha256sum','/workspace/check')
     if ($expected -notmatch '^[0-9a-f]{64} ') { throw 'Invalid initial digest' }
@@ -231,9 +235,20 @@ try {
     $summary.error = $_.Exception.Message
     $summary.location = $_.ScriptStackTrace
     if ($vmm) {
-        1..3 | ForEach-Object {
-            Write-Record failure @{hostSample=(Get-HostSample -Vmm $vmm);tick=(Read-Probe tick);progress=(Read-Probe progress)}
+        if ($DumpOnFailure -and !$vmm.HasExited) {
+            try { Save-LabStacks $vmm "$Root\vmm.dmp" } catch { $summary.dumpError = $_.Exception.Message }
+        }
+        # The case has already failed. Keep observing for delayed kernel messages.
+        $post = if ($DumpOnFailure -and !$vmm.HasExited -and $summary.stalls) { 30 } else { 3 }
+        1..$post | ForEach-Object {
+            Write-Record failure @{hostSample=(Get-HostSample -Vmm $vmm);tick=(Read-Probe tick);progress=(Read-Probe progress);guest=(Read-Probe guest)}
             Start-Sleep 1
+        }
+        if ($DumpOnFailure -and !$vmm.HasExited -and $summary.stalls -and $disk.AvailableFreeSpace -gt (16GB+$Memory*1MB)) {
+            try {
+                . "$PSScriptRoot/capture.ps1"
+                Save-LabRegisters -Vmm $vmm -Directory $Root -VmDir $vmDir
+            } catch { $summary.captureError = $_.Exception.Message }
         }
     }
     if ($vmDir -and (Test-Path -LiteralPath $vmDir)) { Copy-Item "$vmDir\*.log" $Root -ErrorAction SilentlyContinue }

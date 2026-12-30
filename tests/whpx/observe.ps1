@@ -5,6 +5,10 @@ if (-not ('WhpxProcess' -as [type])) {
 using System;
 using System.Runtime.InteropServices;
 public static class WhpxProcess {
+    [DllImport("dbghelp.dll", SetLastError=true)]
+    public static extern bool MiniDumpWriteDump(IntPtr process, uint pid,
+        Microsoft.Win32.SafeHandles.SafeFileHandle file, uint type,
+        IntPtr exception, IntPtr streams, IntPtr callback);
     [DllImport("kernel32.dll")]
     static extern IntPtr OpenThread(uint access, bool inherit, uint tid);
     [DllImport("kernel32.dll")]
@@ -31,6 +35,17 @@ public static class WhpxProcess {
     }
 }
 '@
+}
+
+function Save-LabStacks([Diagnostics.Process]$Vmm, [string]$File) {
+    # Only the retained handle from Start-Lab. Include thread info, no full RAM.
+    $stream = [IO.File]::Open($File, 'CreateNew', 'Write', 'None')
+    try {
+        if (![WhpxProcess]::MiniDumpWriteDump($Vmm.Handle, $Vmm.Id, $stream.SafeFileHandle,
+                0x1000, [IntPtr]::Zero, [IntPtr]::Zero, [IntPtr]::Zero)) {
+            throw [ComponentModel.Win32Exception]::new([Runtime.InteropServices.Marshal]::GetLastWin32Error())
+        }
+    } finally { $stream.Dispose() }
 }
 
 $script:whpxPrevious = @{}
@@ -116,6 +131,8 @@ function Get-HostSample {
                         state = $thread.ThreadState.ToString()
                         wait = if ($thread.ThreadState -eq 'Wait') { $thread.WaitReason.ToString() }
                         cpuMs = $ms
+                        kernelMs = $thread.PrivilegedProcessorTime.TotalMilliseconds
+                        userMs = $thread.UserProcessorTime.TotalMilliseconds
                         cpuPercent = if ($reused) { [Math]::Round(($ms - $last.cpu) * 100.0 / $elapsed, 2) }
                     }
                 } catch {

@@ -3,6 +3,12 @@
 set -eu
 cd /workspace
 mode=$1
+if [ "$mode" = symbols ]; then
+    cat /proc/kallsyms >/probe/kallsyms
+    cat /sys/devices/system/clockevents/clockevent*/current_device >/probe/timers
+    cat /proc/interrupts >/probe/interrupts
+    exit
+fi
 if [ "$mode" = output ]; then
     head -c 262144 /dev/zero
     head -c 262144 /dev/zero >&2
