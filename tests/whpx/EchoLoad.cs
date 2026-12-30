@@ -29,6 +29,12 @@ public sealed class EchoLoad : IDisposable {
                 await stream.ReadExactlyAsync(received, token).ConfigureAwait(false);
                 if (!payload.AsSpan().SequenceEqual(received))
                     throw new Exception("F10: TCP data mismatch");
+                // The reply is complete. Release the local ephemeral port now:
+                // 16K loopback sockets in TIME_WAIT can otherwise starve CS64.
+                client.LingerState = new LingerOption(true, 0);
+                // TcpClient.Dispose would first shut down the NetworkStream
+                // gracefully, putting the client into TIME_WAIT anyway.
+                client.Client.Close(0);
                 Interlocked.Add(ref bytes, payload.Length);
             }
         } catch (OperationCanceledException) when (token.IsCancellationRequested) {
@@ -39,7 +45,7 @@ public sealed class EchoLoad : IDisposable {
     }
     public void Dispose() {
         stop.Cancel();
-        Completion.GetAwaiter().GetResult();
-        stop.Dispose();
+        try { Completion.GetAwaiter().GetResult(); }
+        finally { stop.Dispose(); }
     }
 }

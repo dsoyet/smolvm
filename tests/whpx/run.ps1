@@ -138,8 +138,15 @@ function Measure-Load {
                 if ($echo.Completion.IsFaulted) { throw $echo.Completion.Exception }
             }
             $record = @{elapsed=$now; hostSample=$sample; progress=$values}
+            if ($network -and $due % 5 -eq 0) {
+                $tcp = [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties()
+                $record.timeWait = @($tcp.GetActiveTcpConnections() | Where-Object {
+                    $_.RemoteEndPoint.Port -eq $port -and $_.State -eq 'TimeWait'
+                }).Count
+            }
             if ($due % 5 -eq 0) { $record.guest = Read-Probe guest }
             Write-Record samples $record
+            if ($record.timeWait -ge 4096) { throw 'Host ephemeral port guard' }
             if ($sample.exited) { throw "F01: VMM exited $($sample.exitHex)" }
             if ($load.HasExited) { throw "Workload CLI exited $($load.ExitCode)" }
             Assert-Headroom $sample

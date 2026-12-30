@@ -37,7 +37,9 @@ checks a random 4 MiB file across a clean stop and restart.
 * disk writes and syncs 8 MiB, reads directly, then writes and syncs a random
   4 KiB block and reads it back. files creates, stats and removes 512 files.
 * network verifies 64 KiB echoes with eight concurrent clients through the
-  host forwarder. mixed combines network, cpu, disk and memory.
+  host forwarder. Clients reset each completed connection after verification
+  to avoid depleting Windows ephemeral ports. The runner also monitors TIME_WAIT
+  for that port. mixed combines network, cpu, disk and memory.
 * lifecycle performs 100 cycles unless -Cycles is given. Use -Cpus and -Memory
   (MiB) to reproduce a specific boundary.
 
