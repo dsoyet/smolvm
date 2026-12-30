@@ -79,6 +79,19 @@ runs. In separate diagnostics use SMOLVM_WHP_STATS where supported, documenting
 coverage of totals, reason distribution, MMIO/PIO/MSR/MemoryAccess/Cancel and
 per-vCPU anomalies.
 
+### Frozen acceptance thresholds (CS64, before integration testing)
+
+The 600 s M0 mixed pilot on 4 vCPUs and 2048 MiB had 600/600 successful
+responses, p99 327.4 ms, maximum observed heartbeat gap 2.024 s and maximum
+worker gap 3.011 s. Keep the pilot settings. Sample every second, allow each
+exec 4 s (the existing state probe budget), and enter capture after three
+consecutive failed rounds or 10 s without change on any required counter,
+including initial progress. An unexpected VMM or workload CLI exit triggers
+capture immediately. A single failed request still fails the case. These are
+diagnostic triggers, not proof of a particular failure class. Keep at least
+8 GiB each available RAM and commit, and 16 GiB free on the experiment drive.
+Guard trips invalidate the run. Do not adjust any limits after failure.
+
 Collect host and process CPU, threads, handles, working set, private bytes, commit
 and limit, available memory, faults, disk I/O and latency, exit codes, WHP errors
 and HRESULTs, Application/System/WER/Hyper-V events. Collect guest CPU, memory,
