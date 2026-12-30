@@ -20,6 +20,8 @@ guest memory on entry, 8 GiB free during the run, and 16 GiB free disk.
 Check aggregate headroom before starting multiple guests. The suite runs for
 over nine hours and can write terabytes. Plan storage endurance accordingly.
 Use -WhpStats only in a separate diagnostic run.
+It enables WHP and IOAPIC error logs and copies the per-vCPU exit counters
+at each post-failure sample. Compare successive totals to identify exit loops.
 For nonsensitive lab machines only, -DumpOnFailure saves guest symbols and
 timer details, captures a local Windows minidump with thread stacks on a live
 failure and keeps sampling for 30 seconds after a stall has failed the run.

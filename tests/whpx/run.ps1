@@ -38,6 +38,7 @@ $env:SMOLVM_LIB_DIR = $Bundle
 $env:SMOLVM_AGENT_ROOTFS_TAR = "$Bundle\agent-rootfs.tar.gz"
 if ($WhpStats) {
     $env:SMOLVM_WHP_STATS = $Root
+    $env:RUST_LOG += ',krun_whp=error,krun_devices::legacy::ioapic_whp=error'
 }
 $name = 'lab' + [guid]::NewGuid().ToString('N').Substring(0,8)
 $since = Get-Date
@@ -151,6 +152,7 @@ function Measure-Load {
             if ($sample.exited) { throw "F01: VMM exited $($sample.exitHex)" }
             if ($load.HasExited) { throw "Workload CLI exited $($load.ExitCode)" }
             Assert-Headroom $sample
+            $stuck = @()
             foreach ($key in @('tick') + $keys) {
                 $gap = $now - $changed[$key]
                 $gaps[$key] = [Math]::Max([double]$gaps[$key],$gap)
@@ -158,7 +160,11 @@ function Measure-Load {
                     $changed[$key] = $now
                     $previous[$key] = $values[$key]
                 }
-                if ($gap -ge 10) { $summary.stalls++; throw "No progress on $key for $gap seconds" }
+                if ($gap -ge 10) { $stuck += $key }
+            }
+            if ($stuck.Count) {
+                $summary.stalls++
+                throw "No progress for at least 10 seconds on $($stuck -join ', ')"
             }
             if ($now -ge $Seconds) { break }
             for ($slot=0; $slot -lt $channels; $slot++) {
@@ -242,6 +248,11 @@ try {
         $post = if ($DumpOnFailure -and !$vmm.HasExited -and $summary.stalls) { 30 } else { 3 }
         1..$post | ForEach-Object {
             Write-Record failure @{hostSample=(Get-HostSample -Vmm $vmm);tick=(Read-Probe tick);progress=(Read-Probe progress);guest=(Read-Probe guest)}
+            if ($WhpStats) {
+                $index = $_
+                Get-ChildItem -LiteralPath $Root -Filter "whp-$($vmm.Id)-vcpu*.txt" |
+                    ForEach-Object { Copy-Item $_.FullName "$Root\failure-$index-$($_.Name)" -ErrorAction Continue }
+            }
             Start-Sleep 1
         }
         if ($DumpOnFailure -and !$vmm.HasExited -and $summary.stalls -and $disk.AvailableFreeSpace -gt (16GB+$Memory*1MB)) {

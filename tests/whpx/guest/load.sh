@@ -29,6 +29,10 @@ observe() {
     while :; do
         {
             head -1 /proc/stat
+            if [ -f /probe/interrupts ]; then
+                grep '^cpu[0-9]' /proc/stat
+                grep -E 'HVS:|RES:|CAL:|TLB:|virtio' /proc/interrupts || :
+            fi
             grep -E 'Mem(Total|Available)|SwapFree' /proc/meminfo
             cat /proc/loadavg /proc/pressure/memory
             grep '^oom_kill ' /proc/vmstat || :
