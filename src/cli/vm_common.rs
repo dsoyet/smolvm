@@ -215,6 +215,14 @@ fn check_exec_recovery(
         }
         _ => {}
     }
+    // This also covers a repeated probe after Unreachable was persisted.
+    // A start can tear down the live VMM while its agent is unresponsive.
+    if resolved == RecordState::Unreachable {
+        return Err(smolvm::Error::agent(
+            "connect",
+            format!("guest agent for machine '{name}' is unreachable. The VMM process was alive at the last probe. Retry the command."),
+        ));
+    }
     let start_hint = match requested_name {
         Some(n) => format!("smolvm machine start --name {n}"),
         None => "smolvm machine start".to_owned(),
