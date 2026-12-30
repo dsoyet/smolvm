@@ -5173,6 +5173,14 @@ impl AgentManager {
                 std::env::vars_os(),
             ));
         }
+        // Retain fatal WHP errors in the boot child's stderr log. Turning on
+        // all libkrun errors also logs high-frequency VSock queue pressure.
+        #[cfg(windows)]
+        if std::env::var_os("RUST_LOG").is_none()
+            && std::env::var_os(crate::data::consts::ENV_SMOLVM_KRUN_LOG_LEVEL).is_none()
+        {
+            cmd.env("RUST_LOG", "off,krun_vmm::windows::vstate=error");
+        }
         if let Some(service) = crate::network::launch::guest_host_service()
             .map_err(|reason| Error::config("configure guest rollout ingress", reason))?
         {
