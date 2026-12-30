@@ -130,6 +130,11 @@ Gate each reproduced cause on a failing before and passing after test under
 identical conditions, normal shutdown and no new corruption. Keep unconfirmed
 causes open.
 
+The isolated Windows live-PID fixture reproduced a shared exec recovery error:
+an unreachable agent produced a stopped-machine message and a start instruction.
+Limit the shared change to the Unreachable diagnostic. Preserve storage semantics,
+the error code, other states and launch policy. Verify first and repeated probes.
+
 ## M2 — hangs and control
 
 Measure before changing Windows epoll/eventfd, IOCP wait completion packets,
