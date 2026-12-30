@@ -20,13 +20,16 @@ guest memory on entry, 8 GiB free during the run, and 16 GiB free disk.
 Check aggregate headroom before starting multiple guests. The suite runs for
 over nine hours and can write terabytes. Plan storage endurance accordingly.
 Use -WhpStats only in a separate diagnostic run.
-It enables WHP and IOAPIC error logs and copies the per-vCPU exit counters
-at each post-failure sample. Compare successive totals to identify exit loops.
+It samples per-vCPU exit totals in samples.jsonl and copies the counter files
+after a failure. Compare successive totals to identify exit loops. Missing
+counts are unknown. Both diagnostic switches enable WHP and IOAPIC errors.
 For nonsensitive lab machines only, -DumpOnFailure saves guest symbols and
 timer details, captures a local Windows minidump with thread stacks on a live
 failure and keeps sampling for 30 seconds after a stall has failed the run.
 It then checks the VMM control port and requests SAVE to inspect vCPU registers
 before stopping. SAVE captures guest RAM and leaves the VM paused on success.
+The runner budgets guest RAM plus 1 GiB for the root DAX window and metadata
+on top of the free space reserve. Check captured and registersDecoded separately.
 Treat the entire output as sensitive. Never upload it.
 
 Each case creates a unique bare machine with no outbound network. Only network

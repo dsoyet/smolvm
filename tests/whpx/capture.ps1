@@ -72,7 +72,7 @@ function Save-LabRegisters {
     param([Parameter(Mandatory)][Diagnostics.Process]$Vmm,
           [Parameter(Mandatory)][string]$Directory,
           [Parameter(Mandatory)][string]$VmDir)
-    $report = [ordered]@{ utc=[datetime]::UtcNow; pid=$Vmm.Id; captured=$false }
+    $report = [ordered]@{ utc=[datetime]::UtcNow; pid=$Vmm.Id; captured=$false; registersDecoded=$false }
     try {
         $Directory = [IO.Path]::GetFullPath($Directory)
         $boot = Get-Content -LiteralPath "$Directory\boots.jsonl" -Tail 1 -ErrorAction Stop | ConvertFrom-Json
@@ -89,7 +89,9 @@ function Save-LabRegisters {
         if ($report.status -ne 'OK running') { throw 'VMM control did not confirm running state' }
         $config = Get-Content -LiteralPath "$VmDir\agent.config.json" -Raw -ErrorAction Stop | ConvertFrom-Json
         $disk = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($Directory))
-        if ($disk.AvailableFreeSpace -lt (16GB + $config.resources.memory_mib * 1MB)) {
+        # Windows writes reserved pages too. Account for the 512 MiB root
+        # DAX window and capture metadata in addition to the 16 GiB reserve.
+        if (!$config.resources.memory_mib -or $disk.AvailableFreeSpace -lt (16GB + 1GB + $config.resources.memory_mib * 1MB)) {
             throw 'Insufficient disk headroom for local RAM capture'
         }
         $target = "$Directory\capture"
@@ -99,6 +101,7 @@ function Save-LabRegisters {
         }
         $report.captured = $true
         $report.vcpus = @(Read-LabRegisters "$target\checkpoint.bin")
+        $report.registersDecoded = $true
     } catch {
         $report.error = $_.Exception.Message
     } finally {

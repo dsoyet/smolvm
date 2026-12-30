@@ -36,10 +36,10 @@ $env:SMOLVM_USAGE_DIR = "$Root\usage"
 $env:SMOLVM_DATA_DIR = "$Root\s"
 $env:SMOLVM_LIB_DIR = $Bundle
 $env:SMOLVM_AGENT_ROOTFS_TAR = "$Bundle\agent-rootfs.tar.gz"
-if ($WhpStats) {
-    $env:SMOLVM_WHP_STATS = $Root
+if ($WhpStats -or $DumpOnFailure) {
     $env:RUST_LOG += ',krun_whp=error,krun_devices::legacy::ioapic_whp=error'
 }
+if ($WhpStats) { $env:SMOLVM_WHP_STATS = $Root }
 $name = 'lab' + [guid]::NewGuid().ToString('N').Substring(0,8)
 $since = Get-Date
 $network = $Mode -in 'network','mixed'
@@ -140,6 +140,18 @@ function Measure-Load {
                 if ($echo.Completion.IsFaulted) { throw $echo.Completion.Exception }
             }
             $record = @{elapsed=$now; hostSample=$sample; progress=$values}
+            if ($WhpStats) {
+                # The VMM overwrites counters in place. A partial read is
+                # missing evidence, never a zero exit rate.
+                $record.exits = @{}
+                for ($cpu=0; $cpu -lt $Cpus; $cpu++) {
+                    $path = "$Root\whp-$($vmm.Id)-vcpu$cpu.txt"
+                    $line = Get-Content -LiteralPath $path -TotalCount 1 -ErrorAction SilentlyContinue
+                    if ($line -match "^vcpu $cpu total (\d+)$" -and [long]$Matches[1] % 500 -eq 0) {
+                        $record.exits[$cpu.ToString()] = [long]$Matches[1]
+                    }
+                }
+            }
             if ($network -and $due % 5 -eq 0) {
                 $tcp = [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties()
                 $record.timeWait = @($tcp.GetActiveTcpConnections() | Where-Object {
@@ -195,6 +207,9 @@ function Measure-Load {
         } while ($true)
         if ($summary.stalls -or !$times.Count) { throw 'Failed probe(s)' }
         foreach ($key in @('tick') + $keys) { if (!$previous[$key]) { throw "Missing $key" } }
+    } catch {
+        $loadFailed = $true
+        throw
     } finally {
         $summary.elapsed = $clock.Elapsed.TotalSeconds
         $summary.progress = $previous
@@ -204,7 +219,12 @@ function Measure-Load {
         if ($times.Count) {
             foreach ($q in 50,95,99) { $summary["p${q}Ms"] = $times[[Math]::Ceiling($times.Count*$q/100)-1] }
         }
-        if ($echo) { $echo.Dispose() }
+        if ($echo) {
+            try { $echo.Dispose() } catch {
+                if (!$loadFailed) { throw }
+                $summary.echoStopError = $_.Exception.Message
+            }
+        }
     }
 }
 try {
@@ -255,7 +275,7 @@ try {
             }
             Start-Sleep 1
         }
-        if ($DumpOnFailure -and !$vmm.HasExited -and $summary.stalls -and $disk.AvailableFreeSpace -gt (16GB+$Memory*1MB)) {
+        if ($DumpOnFailure -and !$vmm.HasExited -and $summary.stalls) {
             try {
                 . "$PSScriptRoot/capture.ps1"
                 Save-LabRegisters -Vmm $vmm -Directory $Root -VmDir $vmDir
