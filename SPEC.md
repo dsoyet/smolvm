@@ -200,3 +200,16 @@ KVM/HVF optimization, GUI, cluster scheduler, feature removal, Rust redesign,
 network stack or VirtIO replacement, or boot speed work. Future only: M3 vCPU
 and exit performance, M4 commit/working set/reclaim, M5 block/fs/network/VSock
 performance, M6 VM density, M7 snapshot/branch/restore, M8 24–72 hour reliability.
+
+## Stage checkpoint — 2026-12-31, paused
+
+M0 evidence collection is complete. M1 has verified targeted fixes but no
+attribution for the reported load-related exits. M2 failed its uninterrupted
+progress gate in f/mix3. Later successful runs cannot close that incident.
+This is an experimental checkpoint. The original scope, safety limits and
+frozen thresholds remain in force. No automatic continuation or installation.
+
+Only after explicit resumption, follow RESUME.md. Prioritize a register-backed
+stall reproduction and actual exit evidence, then resolve the mixed throughput
+comparison under comparable host load. Retest failed or affected cases only.
+Keep fixture-only changes separate from the integrated runtime.
